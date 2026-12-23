@@ -262,6 +262,10 @@ void broices_engine_set_master_gain(broices_engine* engine, float gain) {
     if (auto* e = asEngine(engine)) e->setMasterGain(gain);
 }
 
+void broices_engine_set_output_mode(broices_engine* engine, int enabled) {
+    if (auto* e = asEngine(engine)) e->setOutputMode(enabled != 0);
+}
+
 void broices_engine_set_param(broices_engine* engine, broices_plugin* plugin, uint32_t id, double normalized) {
     auto* e = asEngine(engine);
     auto* p = asPlugin(plugin);

@@ -32,7 +32,7 @@ struct MasterStrip: View {
             }
             HStack(spacing: 11) {
                 StereoMeter(reading: model.meter)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 3) {
                     Slider(
                         value: Binding(get: { model.masterGain }, set: { model.setMasterGain($0) }),
                         in: 0...1.5
@@ -40,9 +40,24 @@ struct MasterStrip: View {
                     .controlSize(.small)
                     .tint(Theme.accent)
                     .help("Gain master (0–150%)")
-                    Text("Gain setelah plugin · 0–150%")
-                        .font(.system(size: 10))
-                        .foregroundStyle(Theme.textTertiary)
+                    HStack(spacing: 6) {
+                        Text("Gain · 0–150%")
+                            .font(.system(size: 10))
+                            .foregroundStyle(Theme.textTertiary)
+                        Spacer(minLength: 0)
+                        Picker("", selection: Binding(
+                            get: { model.stereoOutput },
+                            set: { model.setStereoOutput($0) }
+                        )) {
+                            Text("Mono").tag(false)
+                            Text("Stereo").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .controlSize(.mini)
+                        .labelsHidden()
+                        .frame(width: 98)
+                        .help("Mono: kedua kanal digabung · Stereo: kanal kiri/kanan terpisah")
+                    }
                 }
             }
         }

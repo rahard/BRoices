@@ -371,6 +371,11 @@ public final class AudioEngineController {
         broices_engine_set_master_gain(rawPointer, Float(max(0, min(2, gain))))
     }
 
+    /// true = output stereo (L/R independent), false = mono (both channels carry the mono mix).
+    public func setOutputMode(stereo: Bool) {
+        broices_engine_set_output_mode(rawPointer, stereo ? 1 : 0)
+    }
+
     public func setParameter(plugin: VSTPluginInstance, id: UInt32, value: Double) {
         broices_engine_set_param(rawPointer, plugin.rawPointer, id, value)
     }

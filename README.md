@@ -1,6 +1,6 @@
 # BRoices — Virtual Audio Input with VST3 Effects
 
-**Versi 1.1 · 2026 · Budi Rahardjo (@rahard)**
+**Versi 1.2 · 2026 · Budi Rahardjo (@rahard)**
 
 Native macOS app yang membaca microphone, meneruskan audio melalui rantai efek VST3, dan mengekspos hasilnya sebagai perangkat audio input virtual agar bisa dipilih di Zoom, Google Meet, OBS, dsb.
 

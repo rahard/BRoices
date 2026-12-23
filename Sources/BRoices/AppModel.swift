@@ -132,6 +132,8 @@ final class AppModel: ObservableObject {
 
     // Master / processing
     @Published var masterGain: Double = 0.8
+    /// true = stereo output (L/R independent), false = mono output.
+    @Published var stereoOutput: Bool = true
     @Published var audioRunning = false
     @Published var audioError: String?
     @Published var inputRunning = false
@@ -387,6 +389,13 @@ final class AppModel: ObservableObject {
         scheduleSave()
     }
 
+    func setStereoOutput(_ enabled: Bool) {
+        stereoOutput = enabled
+        engine.setOutputMode(stereo: enabled)
+        scheduleSave()
+        showToast(enabled ? "Mode keluaran: Stereo" : "Mode keluaran: Mono", style: .info)
+    }
+
     // MARK: Microphone permission
 
     /// Runs `completion(true)` once microphone access is granted. Asks macOS
@@ -603,15 +612,19 @@ final class AppModel: ObservableObject {
         }
         return SessionFile(chain: chain, masterGain: masterGain,
                            inputDeviceUID: selectedInputUID.isEmpty ? nil : selectedInputUID,
-                           inputDeviceName: deviceName.isEmpty ? nil : deviceName)
+                           inputDeviceName: deviceName.isEmpty ? nil : deviceName,
+                           stereoOutput: stereoOutput)
     }
 
     func restoreSession() {
         guard let session = SessionStore.load() else { return }
         masterGain = min(max(session.masterGain, 0.0), 1.5)
         engine.setMasterGain(masterGain)
+        stereoOutput = session.stereoOutput
+        engine.setOutputMode(stereo: stereoOutput)
 
-        if let uid = session.inputDeviceUID, !uid.isEmpty {
+        if let uid = session.inputDeviceUID, !uid.isEmpty,
+           inputDevices.contains(where: { $0.uid == uid }) {
             selectedInputUID = uid
             let result = engine.setInputDevice(uid: uid)
             if case .failure = result {
@@ -619,6 +632,10 @@ final class AppModel: ObservableObject {
                 selectedInputUID = ""
                 _ = engine.setInputDevice(uid: "")
             }
+        } else if session.inputDeviceUID?.isEmpty == false {
+            // Saved device is not plugged in anymore: follow the system default.
+            selectedInputUID = ""
+            _ = engine.setInputDevice(uid: "")
         }
 
         var failed: [String] = []

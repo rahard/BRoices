@@ -49,7 +49,7 @@ public struct SessionSlot: Codable, Equatable, Identifiable {
 
 /// The whole rack + microphone choice, stored as JSON in Application Support.
 public struct SessionFile: Codable, Equatable {
-    public static let currentVersion = 2
+    public static let currentVersion = 3
 
     public var version: Int
     public var chain: [SessionSlot]
@@ -58,19 +58,22 @@ public struct SessionFile: Codable, Equatable {
     public var inputDeviceUID: String?
     /// Human-readable device name recorded when the session was saved.
     public var inputDeviceName: String?
+    /// true = stereo output (L/R independent), false = mono output.
+    public var stereoOutput: Bool
 
     public init(version: Int = SessionFile.currentVersion, chain: [SessionSlot] = [],
                 masterGain: Double = 0.8, inputDeviceUID: String? = nil,
-                inputDeviceName: String? = nil) {
+                inputDeviceName: String? = nil, stereoOutput: Bool = true) {
         self.version = version
         self.chain = chain
         self.masterGain = masterGain
         self.inputDeviceUID = inputDeviceUID
         self.inputDeviceName = inputDeviceName
+        self.stereoOutput = stereoOutput
     }
 
     enum CodingKeys: String, CodingKey {
-        case version, chain, masterGain, inputDeviceUID, inputDeviceName
+        case version, chain, masterGain, inputDeviceUID, inputDeviceName, stereoOutput
     }
 
     public init(from decoder: Decoder) throws {
@@ -80,6 +83,7 @@ public struct SessionFile: Codable, Equatable {
         masterGain = try c.decodeIfPresent(Double.self, forKey: .masterGain) ?? 0.8
         inputDeviceUID = try c.decodeIfPresent(String.self, forKey: .inputDeviceUID)
         inputDeviceName = try c.decodeIfPresent(String.self, forKey: .inputDeviceName)
+        stereoOutput = try c.decodeIfPresent(Bool.self, forKey: .stereoOutput) ?? true
     }
 
     public func encoded() throws -> Data {

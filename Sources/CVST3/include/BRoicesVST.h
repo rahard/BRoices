@@ -93,6 +93,8 @@ int broices_engine_input_device_uid(const broices_engine* engine,
 int  broices_engine_set_chain(broices_engine* engine, broices_plugin** plugins, int count);
 void broices_engine_set_bypass(broices_engine* engine, int index, int bypassed);
 void broices_engine_set_master_gain(broices_engine* engine, float gain);
+/** Sets output channel mode. enabled=1 → stereo (keep L/R separate), enabled=0 → mono (collapse to L). */
+void broices_engine_set_output_mode(broices_engine* engine, int enabled);
 
 /** Queue a parameter change from the UI thread to the audio thread. */
 void broices_engine_set_param(broices_engine* engine, broices_plugin* plugin,

@@ -21,7 +21,7 @@ for arg in "$@"; do
 done
 APP_NAME="BRoices"
 BUNDLE_ID="com.brahard.BRoices"
-VERSION="1.1"
+VERSION="1.2"
 BUILD_DIR="$ROOT/build"
 APP="$BUILD_DIR/$APP_NAME.app"
 DRIVER="$APP/Contents/Resources/BRoices.driver"

@@ -168,6 +168,8 @@ public:
     bool setChain(const std::vector<HostedPlugin*>& plugins);
     void setBypass(int index, bool value);
     void setMasterGain(float gain);
+    /* Output channel mode: true = stereo (L/R independent), false = mono. */
+    void setOutputMode(bool stereo);
     bool inputRunning() const { return inputRunning_.load(std::memory_order_relaxed); }
     void queueParam(HostedPlugin* plugin, uint32_t id, double normalized);
 
@@ -226,6 +228,12 @@ private:
     int scratchSize_ = 0;
     int64_t samplePos_ = 0;
     std::atomic<float> masterGain_{0.8f};
+    /* true = stereo output, false = mono output (collapsed to both channels). */
+    std::atomic<bool> stereoOutput_{true};
+    /* Number of channels the physical capture device provides. */
+    int deviceInputChannels_ = 0;
+    /* True when the capture device reports a single channel (mono mic). */
+    std::atomic<bool> deviceMono_{false};
 
     /* Input capture. */
     struct InputScratch;

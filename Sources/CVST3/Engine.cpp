@@ -406,6 +406,26 @@ bool AudioEngine::startInputUnit(std::string& error) {
             return false;
         }
 
+        /* Detect physical device channel count so we know if it's mono. */
+        {
+            UInt32 propSize = 0;
+            AudioObjectPropertyAddress chanAddr{kAudioDevicePropertyStreamConfiguration,
+                                                kAudioObjectPropertyScopeInput,
+                                                kAudioObjectPropertyElementMain};
+            OSStatus s = AudioObjectGetPropertyDataSize(device, &chanAddr, 0, nullptr, &propSize);
+            int physChans = 0;
+            if (s == noErr && propSize > 0) {
+                std::vector<char> buffer(static_cast<size_t>(propSize));
+                if (AudioObjectGetPropertyData(device, &chanAddr, 0, nullptr, &propSize, buffer.data()) == noErr) {
+                    auto* list = reinterpret_cast<AudioBufferList*>(buffer.data());
+                    for (UInt32 i = 0; i < list->mNumberBuffers; ++i)
+                        physChans += static_cast<int>(list->mBuffers[i].mNumberChannels);
+                }
+            }
+            deviceInputChannels_ = physChans;
+            deviceMono_.store(physChans <= 1, std::memory_order_relaxed);
+        }
+
         AURenderCallbackStruct callback{};
         callback.inputProc = &AudioEngine::inputCallback;
         callback.inputProcRefCon = this;
@@ -482,6 +502,10 @@ void AudioEngine::setBypass(int index, bool value) {
 
 void AudioEngine::setMasterGain(float gain) {
     masterGain_.store(std::clamp(gain, 0.0f, 2.0f), std::memory_order_relaxed);
+}
+
+void AudioEngine::setOutputMode(bool stereo) {
+    stereoOutput_.store(stereo, std::memory_order_relaxed);
 }
 
 void AudioEngine::queueParam(HostedPlugin* plugin, uint32_t id, double normalized) {
@@ -561,11 +585,19 @@ OSStatus AudioEngine::onInput(UInt32 frames, const AudioTimeStamp* timestamp) {
 
     std::unique_lock<std::mutex> lock(renderMutex_, std::try_to_lock);
     if (lock.owns_lock()) {
+        const bool doStereo = stereoOutput_.load(std::memory_order_relaxed);
+        const bool monoIn = deviceMono_.load(std::memory_order_relaxed);
         int offset = 0;
         while (offset < produced) {
             const int chunk = std::min(produced - offset, kEngineBlockSize);
-            renderChunk(convL_.data() + offset, convR_.data() + offset, chunk, outL_.data(),
-                        outR_.data());
+            const float* inL = convL_.data() + offset;
+            const float* inR = convR_.data() + offset;
+            if (doStereo && monoIn) {
+                // Duplicate mono input to both channels so plugins see stereo.
+                std::memcpy(convR_.data() + offset, inL, sizeof(float) * static_cast<size_t>(chunk));
+                inR = convR_.data() + offset;
+            }
+            renderChunk(inL, inR, chunk, outL_.data(), outR_.data());
             writeToSharedRing(outL_.data(), outR_.data(), chunk);
             samplePos_ += chunk;
             offset += chunk;
@@ -603,6 +635,7 @@ void AudioEngine::renderChunk(const float* inL, const float* inR, int frames, fl
         }
     }
     const float gain = masterGain_.load(std::memory_order_relaxed);
+    const bool doStereo = stereoOutput_.load(std::memory_order_relaxed);
     float peakLValue = 0.0f;
     float peakRValue = 0.0f;
     double sumL = 0.0;
@@ -614,6 +647,12 @@ void AudioEngine::renderChunk(const float* inL, const float* inR, int frames, fl
         if (!std::isfinite(r)) r = 0.0f;
         l = std::clamp(l, -1.0f, 1.0f);
         r = std::clamp(r, -1.0f, 1.0f);
+        if (!doStereo) {
+            // Mono: collapse both channels to the same signal.
+            const float mono = 0.5f * (l + r);
+            l = mono;
+            r = mono;
+        }
         outLeft[i] = l;
         outRight[i] = r;
         const float al = std::fabs(l);

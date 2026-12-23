@@ -353,24 +353,21 @@ bool HostedPlugin::process(float* inLeft, float* inRight, float* outLeft, float*
     /* Copy input audio into the plugin's channel buffers. */
     for (int ch = 0; ch < inChannels_; ++ch) {
         float* dst = inBuffers_[static_cast<size_t>(ch)].data();
-        if (ch == 0) {
+        const float* src = nullptr;
+        if (inChannels_ <= 1) {
+            // Mono plugin input: sum the stereo pair down to one channel.
             if (inLeft && inRight) {
                 for (int i = 0; i < frames; ++i) dst[i] = 0.5f * (inLeft[i] + inRight[i]);
-            } else if (inLeft) {
-                std::memcpy(dst, inLeft, sizeof(float) * static_cast<size_t>(frames));
-            } else if (inRight) {
-                std::memcpy(dst, inRight, sizeof(float) * static_cast<size_t>(frames));
-            } else {
-                std::memset(dst, 0, sizeof(float) * static_cast<size_t>(frames));
+                continue;
             }
+            src = inLeft ? inLeft : inRight;
+        } else if (ch == 0) {
+            src = inLeft ? inLeft : inRight;
         } else if (ch == 1) {
-            if (inRight) {
-                std::memcpy(dst, inRight, sizeof(float) * static_cast<size_t>(frames));
-            } else if (inLeft) {
-                std::memcpy(dst, inLeft, sizeof(float) * static_cast<size_t>(frames));
-            } else {
-                std::memset(dst, 0, sizeof(float) * static_cast<size_t>(frames));
-            }
+            src = inRight ? inRight : inLeft;
+        }
+        if (src) {
+            std::memcpy(dst, src, sizeof(float) * static_cast<size_t>(frames));
         } else {
             std::memset(dst, 0, sizeof(float) * static_cast<size_t>(frames));
         }

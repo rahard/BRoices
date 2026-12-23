@@ -37,7 +37,10 @@ typedef struct {
     uint32_t sampleRate;   /* BROICES_SAMPLE_RATE */
     uint32_t ringBits;     /* BROICES_RING_BITS */
     uint32_t frameBytes;   /* BROICES_CHANNELS * 4 */
-    uint32_t reserved0;
+    /* PID of the process currently producing audio (0 = no owner).  A second
+       process that opens the segment (e.g. the CLI) does not claim ownership
+       and leaves the producer's ring and active flag alone. */
+    uint32_t producerPid;
     uint32_t reserved1;
 
     /* Number of frames the app has produced since the segment was created.

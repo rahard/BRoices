@@ -7,6 +7,7 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <fcntl.h>
 #include <mach/mach_time.h>
+#include <signal.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -216,18 +217,38 @@ bool AudioEngine::startSharedMemory(std::string& error) {
         header->frameBytes = BROICES_CHANNELS * 4u;
         header->writeSeq = 0;
     }
+    /* Only one process may produce into the ring.  If another live process
+       owns the segment (typically the BRoices app, while a CLI tool starts
+       its own engine), attach as a passive opener: do not touch the ring,
+       the counters or the active flag, so the driver keeps receiving the
+       owner's audio. */
+    const uint32_t self = static_cast<uint32_t>(getpid());
+    const uint32_t owner = __atomic_load_n(&header->producerPid, __ATOMIC_ACQUIRE);
+    bool ownerAlive = false;
+    if (owner != 0 && owner != self) {
+        errno = 0;
+        ownerAlive = kill(static_cast<pid_t>(owner), 0) == 0 || errno == EPERM;
+    }
+    if (!ownerAlive) {
+        __atomic_store_n(&header->producerPid, self, __ATOMIC_RELEASE);
+    }
     shmFd_ = fd;
     shmBase_ = base;
     shmHeader_ = header;
     shmRing_ = reinterpret_cast<float*>(static_cast<uint8_t*>(base) + BROICES_DATA_OFFSET);
+    shmOwner_ = !ownerAlive;
     writeSeq_ = __atomic_load_n(&header->writeSeq, __ATOMIC_ACQUIRE);
-    __atomic_store_n(&header->active, 1u, __ATOMIC_RELEASE);
+    if (shmOwner_) __atomic_store_n(&header->active, 1u, __ATOMIC_RELEASE);
     return true;
 }
 
 void AudioEngine::stopSharedMemory() {
-    if (shmHeader_) {
+    if (shmHeader_ && shmOwner_) {
         __atomic_store_n(&shmHeader_->active, 0u, __ATOMIC_RELEASE);
+        const uint32_t self = static_cast<uint32_t>(getpid());
+        uint32_t expected = self;
+        __atomic_compare_exchange_n(&shmHeader_->producerPid, &expected, 0u, false,
+                                    __ATOMIC_RELEASE, __ATOMIC_RELAXED);
         storeSharedFloat(&shmHeader_->cpuLoad, 0.0f);
         storeSharedFloat(&shmHeader_->peakL, 0.0f);
         storeSharedFloat(&shmHeader_->peakR, 0.0f);
@@ -240,6 +261,7 @@ void AudioEngine::stopSharedMemory() {
     shmHeader_ = nullptr;
     shmRing_ = nullptr;
     shmFd_ = -1;
+    shmOwner_ = false;
 }
 
 /* -------------------------------------------------------------- lifecycle */
@@ -261,7 +283,7 @@ bool AudioEngine::start(std::string& error) {
     }
     /* startSharedMemory() may reuse a segment mapped during a previous run
        whose active flag was cleared by stop(); mark it live again. */
-    if (shmHeader_) __atomic_store_n(&shmHeader_->active, 1u, __ATOMIC_RELEASE);
+    if (shmHeader_ && shmOwner_) __atomic_store_n(&shmHeader_->active, 1u, __ATOMIC_RELEASE);
     running_.store(true, std::memory_order_release);
     return true;
 }
@@ -269,7 +291,7 @@ bool AudioEngine::start(std::string& error) {
 void AudioEngine::stop() {
     if (!running_.load(std::memory_order_acquire)) return;
     stopInputUnit();
-    if (shmHeader_) __atomic_store_n(&shmHeader_->active, 0u, __ATOMIC_RELEASE);
+    if (shmHeader_ && shmOwner_) __atomic_store_n(&shmHeader_->active, 0u, __ATOMIC_RELEASE);
     running_.store(false, std::memory_order_release);
 }
 
@@ -555,7 +577,7 @@ OSStatus AudioEngine::onInput(UInt32 frames, const AudioTimeStamp* timestamp) {
         const double load = std::clamp(elapsed / blockDuration, 0.0, 2.0);
         cpuLoad_.store(cpuLoad_.load(std::memory_order_relaxed) * 0.9 + load * 0.1,
                        std::memory_order_relaxed);
-        if (shmHeader_) {
+        if (shmHeader_ && shmOwner_) {
             storeSharedFloat(&shmHeader_->cpuLoad,
                              static_cast<float>(cpuLoad_.load(std::memory_order_relaxed)));
         }
@@ -613,7 +635,7 @@ void AudioEngine::renderChunk(const float* inL, const float* inR, int frames, fl
     const float smoothedRmsR = rmsR_.load(std::memory_order_relaxed) * 0.72f + newRmsR * 0.28f;
     rmsL_.store(smoothedRmsL, std::memory_order_relaxed);
     rmsR_.store(smoothedRmsR, std::memory_order_relaxed);
-    if (shmHeader_) {
+    if (shmHeader_ && shmOwner_) {
         storeSharedFloat(&shmHeader_->peakL, newPeakL);
         storeSharedFloat(&shmHeader_->peakR, newPeakR);
         storeSharedFloat(&shmHeader_->rmsL, smoothedRmsL);
@@ -622,7 +644,7 @@ void AudioEngine::renderChunk(const float* inL, const float* inR, int frames, fl
 }
 
 void AudioEngine::writeToSharedRing(const float* left, const float* right, int frames) {
-    if (!shmHeader_ || !shmRing_ || frames <= 0) return;
+    if (!shmOwner_ || !shmHeader_ || !shmRing_ || frames <= 0) return;
     const uint64_t start = writeSeq_;
     for (int i = 0; i < frames; ++i) {
         const uint64_t slot = (start + static_cast<uint64_t>(i)) & BROICES_RING_MASK;

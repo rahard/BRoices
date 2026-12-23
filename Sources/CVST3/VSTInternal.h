@@ -203,6 +203,10 @@ private:
     ::BRoicesShmHeader* shmHeader_ = nullptr;
     float* shmRing_ = nullptr;
     uint64_t writeSeq_ = 0;
+    /* True when this engine owns (produces into) the shared segment.  A
+       second process attaching to a live producer's segment is passive and
+       must not write the ring or change the active flag. */
+    bool shmOwner_ = false;
 
     /* Input capture resampler (device rate -> 48 kHz). */
     double deviceRate_ = 48000.0;

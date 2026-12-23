@@ -716,7 +716,7 @@ static OSStatus BRoices_GetBoxPropertyData(AudioServerPlugInDriverRef inDriver, 
             return noErr;
         case kAudioObjectPropertyFirmwareVersion:
             if (inDataSize < sizeof(CFStringRef)) return kAudioHardwareBadPropertySizeError;
-            *((CFStringRef*)outData) = CFSTR("1.0");
+            *((CFStringRef*)outData) = CFSTR("1.1");
             *outDataSize = sizeof(CFStringRef);
             return noErr;
         case kAudioBoxPropertyBoxUID:

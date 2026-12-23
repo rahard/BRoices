@@ -21,7 +21,7 @@ for arg in "$@"; do
 done
 APP_NAME="BRoices"
 BUNDLE_ID="com.brahard.BRoices"
-VERSION="1.0"
+VERSION="1.1"
 BUILD_DIR="$ROOT/build"
 APP="$BUILD_DIR/$APP_NAME.app"
 DRIVER="$APP/Contents/Resources/BRoices.driver"
@@ -77,9 +77,15 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <false/>
   <key>NSMicrophoneUsageDescription</key>
   <string>BRoices memerlukan akses mikrofon untuk memproses suara Anda melalui rantai efek VST3 dan mengirimkannya ke perangkat input virtual BRoices.</string>
+  <key>NSHumanReadableCopyright</key>
+  <string>Budi Rahardjo (@rahard) · 2026</string>
 </dict>
 </plist>
 PLIST
+# Credits panel ("About BRoices"): shows the designer and year.
+if [ -f "$ROOT/Resources/Credits.rtf" ]; then
+  cp "$ROOT/Resources/Credits.rtf" "$APP/Contents/Resources/Credits.rtf"
+fi
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 echo "==> Building HAL driver bundle"

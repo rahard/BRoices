@@ -6,3 +6,7 @@ Pada aplikasi lain itu keluaran BRoices tampak seperti audio device.
 
 (1) Microphone -> (2) Efek -> (3) Aplikasi lain
 
+
+Desainer: Budi Rahardjo (@rahard)
+
+2026

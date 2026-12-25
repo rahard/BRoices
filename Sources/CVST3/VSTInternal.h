@@ -173,6 +173,14 @@ public:
     bool inputRunning() const { return inputRunning_.load(std::memory_order_relaxed); }
     void queueParam(HostedPlugin* plugin, uint32_t id, double normalized);
 
+    /* Headphone monitoring: plays the processed output on an output device. */
+    bool setMonitorEnabled(bool enabled, std::string& error);
+    bool monitorEnabled() const { return monitorEnabled_.load(std::memory_order_relaxed); }
+    bool monitorRunning() const { return monitorRunning_.load(std::memory_order_relaxed); }
+    bool setMonitorDevice(const std::string& uid, std::string& error);
+    const std::string& monitorDeviceUid() const { return monitorUid_; }
+    const std::string& monitorError() const { return monitorError_; }
+
     void getMeter(float& peakL, float& peakR, float& rmsL, float& rmsR) const;
     double cpuLoad() const { return cpuLoad_.load(std::memory_order_relaxed); }
 
@@ -182,13 +190,22 @@ private:
     bool startInputUnit(std::string& error);
     void stopInputUnit();
     void releaseInputUnit();
+    bool startMonitorUnit(std::string& error);
+    void stopMonitorUnit();
+    void releaseMonitorUnit();
+    OSStatus onMonitor(UInt32 frames, AudioBufferList* ioData);
     OSStatus onInput(UInt32 frames, const AudioTimeStamp* timestamp);
     void renderChunk(const float* inL, const float* inR, int frames, float* outL, float* outR);
     void writeToSharedRing(const float* left, const float* right, int frames);
+    void writeMonitorRing(const float* left, const float* right, int frames);
+    int  readMonitorRing(float* left, float* right, int frames);
     void ensureConvBuffers(int capacity);
     static OSStatus inputCallback(void* refCon, AudioUnitRenderActionFlags* flags,
                                   const AudioTimeStamp* timestamp, UInt32 bus, UInt32 frames,
                                   AudioBufferList* ioData);
+    static OSStatus monitorCallback(void* refCon, AudioUnitRenderActionFlags* flags,
+                                    const AudioTimeStamp* timestamp, UInt32 bus, UInt32 frames,
+                                    AudioBufferList* ioData);
 
     void* inputUnit_ = nullptr; /* AudioComponentInstance */
     bool inputInitialized_ = false;
@@ -238,6 +255,24 @@ private:
     /* Input capture. */
     struct InputScratch;
     std::unique_ptr<InputScratch> inputScratch_;
+
+    /* Headphone monitoring (processed output -> output device). */
+    void* monitorUnit_ = nullptr; /* AudioComponentInstance */
+    bool monitorInitialized_ = false;
+    std::atomic<bool> monitorRunning_{false};
+    std::atomic<bool> monitorEnabled_{false};
+    std::string monitorUid_;
+    std::string monitorError_;
+    double monitorRate_ = 48000.0;
+    /* Ring buffer 48 kHz stereo float, producer = input callback, consumer = monitor callback. */
+    std::vector<float> monitorRing_;
+    std::atomic<uint64_t> monitorWrite_{0};
+    std::atomic<uint64_t> monitorRead_{0};
+    /* Monitor resampler (48 kHz -> output device rate), touched only by the monitor callback. */
+    double monitorResamplePos_ = 0.0;
+    float monitorPrevL_ = 0.0f;
+    float monitorPrevR_ = 0.0f;
+    std::vector<float> monitorScratchL_, monitorScratchR_;
 
     /* Metering. */
     std::atomic<float> peakL_{0}, peakR_{0}, rmsL_{0}, rmsR_{0};

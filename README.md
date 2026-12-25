@@ -1,6 +1,6 @@
 # BRoices — Virtual Audio Input with VST3 Effects
 
-**Versi 1.2 · 2026 · Budi Rahardjo (@rahard)**
+**Versi 1.3 · 2026 · Budi Rahardjo (@rahard)**
 
 Native macOS app yang membaca microphone, meneruskan audio melalui rantai efek VST3, dan mengekspos hasilnya sebagai perangkat audio input virtual agar bisa dipilih di Zoom, Google Meet, OBS, dsb.
 
@@ -8,18 +8,28 @@ Native macOS app yang membaca microphone, meneruskan audio melalui rantai efek V
 
 ```
 Mikrofon ──▶ AUHAL capture ──▶ VST3 chain ──▶ ring buffer shared memory
-                                                     │
-                                                     ▼
-                                       BRoicesDriver (HAL plug-in, coreaudiod)
-                                                     │
-                                                     ▼
-                                        "BRoices" audio input device
-                                        (Zoom / Meet / OBS / recorder)
+                                              │        │
+                                              │        └──▶ AudioUnit output ──▶ headphone (monitor)
+                                              ▼
+                                BRoicesDriver (HAL plug-in, coreaudiod)
+                                              │
+                                              ▼
+                                "BRoices" audio input device
+                                (Zoom / Meet / OBS / recorder)
 ```
 
 - **BRoices.app** — proses utama: capture AUHAL, proses VST3, tulis ke ring buffer shared memory (producer).
 - **BRoicesDriver.driver** — ekstensi HAL (AudioServerPlugIn) yang diinstal ke `/Library/Audio/Plug-Ins/HAL/`. coreaudiod memuatnya; driver menjadi perangkat audio input baru bernama "BRoices" yang bisa dipilih di aplikasi lain.
 - Shared memory ABI: 4096-byte header + 32768-frame ring buffer stereo float32 pada 48 kHz. Header ditandai magic `0x4252314B`. App dan driver berkomunikasi tanpa copy besar via POSIX shared memory.
+
+### Monitor headphone
+
+Hasil olahan (setelah rantai VST3 + gain master + mode mono/stereo) dapat didengarkan langsung lewat headphone/earphone:
+
+- Di bagian **Monitor Headphone** pada strip bawah, pilih perangkat keluaran (headphone/earphone) lalu tekan ikon headphone untuk mengaktifkan/mematikan monitor.
+- Engine menambahkan AudioUnit HAL output terpisah yang membaca ring buffer monitor 32768-frame (48 kHz stereo float, lock-free single-producer/single-consumer) dan mengeluarkan sinyal ke perangkat pilihan, dengan resampling bila laju perangkat bukan 48 kHz.
+- Perangkat virtual BRoices dikecualikan dari daftar keluaran (dan ditolak engine) untuk mencegah feedback ke input virtual.
+- Audio tetap mengalir ke perangkat virtual saat monitor aktif; pilihan monitor (`monitorEnabled`, `monitorDeviceUID`) disimpan di file sesi (versi 4).
 
 ### Shared memory (ABI)
 
@@ -224,10 +234,10 @@ Buka **System Settings → Privacy & Security → Microphone**, cari BRoices, da
 
 Package `BRoicesCore` mengekspos:
 
-- `AudioEngineController` — start/stop engine, atur perangkat input, kelola rantai VST.
+- `AudioEngineController` — start/stop engine, atur perangkat input, kelola rantai VST, dan monitor headphone (`setMonitorEnabled`, `setMonitorDevice`).
 - `VSTPluginInstance` — muat plugin, baca/tulis parameter, proses audio.
 - `PluginScanner` — pindai folder VST3, caching.
-- `AudioDeviceCatalog` — enumerasi perangkat input, device ID/UID.
+- `AudioDeviceCatalog` — enumerasi perangkat input dan output, device ID/UID.
 - `DriverStatus` — cek apakah driver terinstal dan perangkat "BRoices" ada.
 
 Lihat kode di `Sources/BRoicesCore/` untuk detail.

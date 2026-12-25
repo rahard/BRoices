@@ -376,6 +376,41 @@ public final class AudioEngineController {
         broices_engine_set_output_mode(rawPointer, stereo ? 1 : 0)
     }
 
+    // MARK: Headphone monitoring
+
+    /// Plays the processed output on an output device (headphones/earphones).
+    @discardableResult
+    public func setMonitorEnabled(_ enabled: Bool) -> Result<Void, BRoicesError> {
+        if broices_engine_set_monitor_enabled(rawPointer, enabled ? 1 : 0) != 0 {
+            return .success(())
+        }
+        let message = string(from: broices_last_error())
+        return .failure(.engine(message.isEmpty ? "Monitor headphone tidak dapat dimulai" : message))
+    }
+
+    public var monitorEnabled: Bool { broices_engine_monitor_enabled(rawPointer) != 0 }
+    public var monitorRunning: Bool { broices_engine_monitor_running(rawPointer) != 0 }
+
+    /// Selects the monitor output device by CoreAudio UID; empty means the
+    /// system default output. Restarts the monitor when it is active.
+    @discardableResult
+    public func setMonitorDevice(uid: String) -> Result<Void, BRoicesError> {
+        let ok = uid.withCString { broices_engine_set_monitor_device(rawPointer, $0) }
+        if ok != 0 { return .success(()) }
+        let message = string(from: broices_last_error())
+        return .failure(.engine(message.isEmpty ? "Perangkat keluaran tidak dapat dipilih" : message))
+    }
+
+    public var monitorDeviceUID: String {
+        var buffer = [CChar](repeating: 0, count: 512)
+        broices_engine_monitor_device_uid(rawPointer, &buffer, Int32(buffer.count))
+        return String(cString: buffer)
+    }
+
+    public var monitorError: String {
+        string(from: broices_engine_monitor_error(rawPointer))
+    }
+
     public func setParameter(plugin: VSTPluginInstance, id: UInt32, value: Double) {
         broices_engine_set_param(rawPointer, plugin.rawPointer, id, value)
     }

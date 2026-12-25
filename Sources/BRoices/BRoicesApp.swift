@@ -25,6 +25,10 @@ struct BRoicesApp: App {
                 Divider()
                 Button("Segarkan Perangkat Masukan") { BRoicesApp.model.refreshInputDevices() }
                     .keyboardShortcut("d", modifiers: .command)
+                Button(BRoicesApp.model.monitorEnabled ? "Matikan Monitor Headphone" : "Aktifkan Monitor Headphone") {
+                    BRoicesApp.model.setMonitorEnabled(!BRoicesApp.model.monitorEnabled)
+                }
+                    .keyboardShortcut("h", modifiers: [.command, .shift])
                 Button("Pasang Driver BRoices ke Sistem…") { BRoicesApp.model.installDriver() }
                 Divider()
                 Button("Buka Pengaturan Mikrofon…") { BRoicesApp.model.openMicrophoneSettings() }

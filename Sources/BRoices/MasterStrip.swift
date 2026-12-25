@@ -12,6 +12,9 @@ struct MasterStrip: View {
             micGroup
                 .frame(maxWidth: .infinity, alignment: .leading)
             VDivider().frame(height: 62)
+            monitorGroup
+                .frame(maxWidth: .infinity, alignment: .leading)
+            VDivider().frame(height: 62)
             virtualOutputGroup
         }
         .padding(.horizontal, 20)
@@ -110,6 +113,54 @@ struct MasterStrip: View {
         }
         let rate = model.sampleRate > 0 ? " · \(Int(model.sampleRate.rounded())) Hz" : ""
         return "Sumber: \(model.deviceName)\(rate) → diproses ke 48 kHz"
+    }
+
+    // MARK: Headphone monitor
+
+    private var monitorGroup: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 8) {
+                CaptionLabel(text: "MONITOR HEADPHONE")
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(model.monitorRunning ? Theme.green : Theme.textTertiary)
+                        .frame(width: 5, height: 5)
+                    Text(model.monitorRunning ? "Aktif" : "Mati")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 8) {
+                MonitorDevicePicker(model: model)
+                IconActionButton(
+                    symbol: model.monitorEnabled ? "headphones.circle.fill" : "headphones",
+                    help: model.monitorEnabled
+                        ? "Matikan monitor headphone"
+                        : "Dengarkan hasil olahan lewat headphone/earphone",
+                    tint: Theme.teal,
+                    active: model.monitorEnabled,
+                    disabled: model.monitorDevices.isEmpty
+                ) { model.setMonitorEnabled(!model.monitorEnabled) }
+            }
+            Text(monitorHint)
+                .font(.system(size: 10.5))
+                .foregroundStyle(model.monitorError != nil ? Theme.danger : Theme.textTertiary)
+                .lineLimit(1)
+        }
+    }
+
+    private var monitorHint: String {
+        if let error = model.monitorError { return error }
+        if model.monitorDevices.isEmpty {
+            return "Tidak ada perangkat keluaran yang terdeteksi."
+        }
+        if !model.monitorEnabled {
+            return "Tekan ikon headphone untuk mendengarkan tanpa mengubah keluaran virtual."
+        }
+        let rate = model.monitorDevices.first(where: { $0.uid == model.selectedMonitorUID })?.sampleRate
+            ?? model.monitorDevices.first(where: \.isDefault)?.sampleRate ?? 0
+        return rate > 0 ? "Keluar ke headphone · \(Int(rate.rounded())) Hz" : "Keluar ke headphone"
     }
 
     // MARK: Virtual output
@@ -228,6 +279,66 @@ struct InputDevicePicker: View {
             return fallback.name
         }
         return model.inputDevices.isEmpty ? "Tidak ada perangkat" : "Default sistem"
+    }
+}
+
+// MARK: - Monitor output device picker
+
+struct MonitorDevicePicker: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        Menu {
+            Button {
+                model.selectMonitorDevice(nil)
+            } label: {
+                Label("Default sistem", systemImage: "gearshape")
+            }
+            Divider()
+            ForEach(model.monitorDevices) { device in
+                Button {
+                    model.selectMonitorDevice(device)
+                } label: {
+                    let current = !model.selectedMonitorUID.isEmpty && model.selectedMonitorUID == device.uid
+                    Label("\(device.name) — \(device.detail)",
+                          systemImage: current ? "checkmark.circle.fill" : "headphones")
+                }
+            }
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "headphones")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Theme.teal)
+                Text(selectedTitle)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Theme.textTertiary)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .frame(minWidth: 150, idealWidth: 180, maxWidth: 240)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.card))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.cardBorder, lineWidth: 0.8))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize(horizontal: false, vertical: true)
+        .help("Pilih perangkat keluaran untuk mendengarkan hasil olahan (headphone/earphone)")
+    }
+
+    private var selectedTitle: String {
+        if let match = model.monitorDevices.first(where: { $0.uid == model.selectedMonitorUID }) {
+            return match.name
+        }
+        if let fallback = model.monitorDevices.first(where: \.isDefault) {
+            return fallback.name
+        }
+        return model.monitorDevices.isEmpty ? "Tidak ada perangkat" : "Default sistem"
     }
 }
 

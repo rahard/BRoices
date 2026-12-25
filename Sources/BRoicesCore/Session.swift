@@ -49,7 +49,7 @@ public struct SessionSlot: Codable, Equatable, Identifiable {
 
 /// The whole rack + microphone choice, stored as JSON in Application Support.
 public struct SessionFile: Codable, Equatable {
-    public static let currentVersion = 3
+    public static let currentVersion = 4
 
     public var version: Int
     public var chain: [SessionSlot]
@@ -60,20 +60,28 @@ public struct SessionFile: Codable, Equatable {
     public var inputDeviceName: String?
     /// true = stereo output (L/R independent), false = mono output.
     public var stereoOutput: Bool
+    /// true = processed output is monitored on an output device (headphones).
+    public var monitorEnabled: Bool
+    /// CoreAudio UID of the monitor output device; nil or empty means system default.
+    public var monitorDeviceUID: String?
 
     public init(version: Int = SessionFile.currentVersion, chain: [SessionSlot] = [],
                 masterGain: Double = 0.8, inputDeviceUID: String? = nil,
-                inputDeviceName: String? = nil, stereoOutput: Bool = true) {
+                inputDeviceName: String? = nil, stereoOutput: Bool = true,
+                monitorEnabled: Bool = false, monitorDeviceUID: String? = nil) {
         self.version = version
         self.chain = chain
         self.masterGain = masterGain
         self.inputDeviceUID = inputDeviceUID
         self.inputDeviceName = inputDeviceName
         self.stereoOutput = stereoOutput
+        self.monitorEnabled = monitorEnabled
+        self.monitorDeviceUID = monitorDeviceUID
     }
 
     enum CodingKeys: String, CodingKey {
         case version, chain, masterGain, inputDeviceUID, inputDeviceName, stereoOutput
+        case monitorEnabled, monitorDeviceUID
     }
 
     public init(from decoder: Decoder) throws {
@@ -84,6 +92,8 @@ public struct SessionFile: Codable, Equatable {
         inputDeviceUID = try c.decodeIfPresent(String.self, forKey: .inputDeviceUID)
         inputDeviceName = try c.decodeIfPresent(String.self, forKey: .inputDeviceName)
         stereoOutput = try c.decodeIfPresent(Bool.self, forKey: .stereoOutput) ?? true
+        monitorEnabled = try c.decodeIfPresent(Bool.self, forKey: .monitorEnabled) ?? false
+        monitorDeviceUID = try c.decodeIfPresent(String.self, forKey: .monitorDeviceUID)
     }
 
     public func encoded() throws -> Data {

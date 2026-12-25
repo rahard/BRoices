@@ -130,6 +130,13 @@ final class AppModel: ObservableObject {
     @Published var deviceName = ""
     @Published var sampleRate: Double = 0
 
+    // Headphone monitor
+    @Published var monitorDevices: [AudioOutputDevice] = []
+    @Published var selectedMonitorUID = ""
+    @Published var monitorEnabled = false
+    @Published var monitorRunning = false
+    @Published var monitorError: String?
+
     // Master / processing
     @Published var masterGain: Double = 0.8
     /// true = stereo output (L/R independent), false = mono output.
@@ -159,6 +166,7 @@ final class AppModel: ObservableObject {
     private var microphoneRequestPending = false
     private var microphoneDeniedHintShown = false
     private var lastDeviceSignature = ""
+    private var lastMonitorDeviceSignature = ""
 
     init() {
         let timer = Timer(timeInterval: 1.0 / 20.0, repeats: true) { [weak self] _ in
@@ -207,6 +215,7 @@ final class AppModel: ObservableObject {
         }
         refreshDriverStatus()
         refreshInputDevices()
+        refreshMonitorDevices()
         restoreSession()
         // Request microphone permission first so the audio engine can start.
         ensureMicrophoneAccess { [weak self] granted in
@@ -293,6 +302,9 @@ final class AppModel: ObservableObject {
         deviceName = engine.inputDeviceName
         sampleRate = engine.sampleRate
         inputRunning = engine.inputRunning
+        monitorRunning = engine.monitorRunning
+        let monitorMessage = engine.monitorError
+        monitorError = monitorMessage.isEmpty ? nil : monitorMessage
     }
 
     private func applyChain() {
@@ -489,6 +501,72 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: Headphone monitor
+
+    /// Reloads playback devices, excluding BRoices' own virtual device.
+    func refreshMonitorDevices() {
+        let devices = AudioDeviceCatalog.outputDevices(excludingUIDs: [DriverStatus.deviceUID])
+        let signature = devices.map { "\($0.uid)|\($0.name)|\($0.isDefault ? "1" : "0")" }.joined(separator: "\n")
+        if signature != lastMonitorDeviceSignature {
+            lastMonitorDeviceSignature = signature
+            monitorDevices = devices
+        }
+        // Drop a saved UID whose device is no longer plugged in (fall back to system default).
+        if !selectedMonitorUID.isEmpty, !devices.contains(where: { $0.uid == selectedMonitorUID }) {
+            selectedMonitorUID = ""
+            _ = engine.setMonitorDevice(uid: "")
+        }
+    }
+
+    func setMonitorEnabled(_ enabled: Bool) {
+        monitorEnabled = enabled
+        switch engine.setMonitorEnabled(enabled) {
+        case .success:
+            monitorError = nil
+            monitorRunning = engine.monitorRunning
+            if enabled {
+                let label = monitorDeviceLabel
+                showToast("Monitor headphone aktif · \(label)", style: .success)
+            } else {
+                showToast("Monitor headphone dimatikan", style: .info)
+            }
+        case .failure(let error):
+            monitorEnabled = false
+            monitorError = error.localizedDescription
+            monitorRunning = false
+            showToast(error.localizedDescription, style: .error)
+        }
+        scheduleSave()
+    }
+
+    /// Chooses the monitor output device. `nil` (or an empty UID) follows the system default output.
+    func selectMonitorDevice(_ device: AudioOutputDevice?) {
+        let uid = device?.uid ?? ""
+        switch engine.setMonitorDevice(uid: uid) {
+        case .success:
+            selectedMonitorUID = uid
+            monitorError = nil
+            monitorRunning = engine.monitorRunning
+            if monitorEnabled {
+                showToast("Monitor headphone: \(monitorDeviceLabel)", style: .success)
+            }
+        case .failure(let error):
+            monitorError = error.localizedDescription
+            showToast(error.localizedDescription, style: .error)
+        }
+        scheduleSave()
+    }
+
+    private var monitorDeviceLabel: String {
+        if let match = monitorDevices.first(where: { $0.uid == selectedMonitorUID }) {
+            return match.name
+        }
+        if let fallback = monitorDevices.first(where: \.isDefault) {
+            return fallback.name
+        }
+        return monitorDevices.isEmpty ? "Tidak ada perangkat" : "Default sistem"
+    }
+
     // MARK: Virtual driver
 
     func refreshDriverStatus() {
@@ -571,6 +649,19 @@ final class AppModel: ObservableObject {
         if running != audioRunning { audioRunning = running }
         let input = engine.inputRunning
         if input != inputRunning { inputRunning = input }
+        let monitoring = engine.monitorRunning
+        if monitoring != monitorRunning { monitorRunning = monitoring }
+        if monitorEnabled && !monitoring && tickCounter % 40 == 0 {
+            // The output device may have been unplugged; try to recover.
+            if case .success = engine.setMonitorEnabled(true) {
+                let message = engine.monitorError
+                monitorError = message.isEmpty ? nil : message
+                monitorRunning = engine.monitorRunning
+            } else {
+                let message = engine.monitorError
+                monitorError = message.isEmpty ? "Monitor headphone tidak aktif" : message
+            }
+        }
         if tickCounter % 8 == 0 {
             let name = engine.inputDeviceName
             if !name.isEmpty, name != deviceName { deviceName = name }
@@ -584,6 +675,7 @@ final class AppModel: ObservableObject {
         }
         if tickCounter % 40 == 0 {
             refreshInputDevices()
+            refreshMonitorDevices()
             refreshDriverStatus()
         }
     }
@@ -613,7 +705,9 @@ final class AppModel: ObservableObject {
         return SessionFile(chain: chain, masterGain: masterGain,
                            inputDeviceUID: selectedInputUID.isEmpty ? nil : selectedInputUID,
                            inputDeviceName: deviceName.isEmpty ? nil : deviceName,
-                           stereoOutput: stereoOutput)
+                           stereoOutput: stereoOutput,
+                           monitorEnabled: monitorEnabled,
+                           monitorDeviceUID: selectedMonitorUID.isEmpty ? nil : selectedMonitorUID)
     }
 
     func restoreSession() {
@@ -622,6 +716,17 @@ final class AppModel: ObservableObject {
         engine.setMasterGain(masterGain)
         stereoOutput = session.stereoOutput
         engine.setOutputMode(stereo: stereoOutput)
+
+        if let uid = session.monitorDeviceUID, !uid.isEmpty,
+           monitorDevices.contains(where: { $0.uid == uid }) {
+            selectedMonitorUID = uid
+            _ = engine.setMonitorDevice(uid: uid)
+        }
+        monitorEnabled = session.monitorEnabled
+        if monitorEnabled {
+            _ = engine.setMonitorEnabled(true)
+            monitorRunning = engine.monitorRunning
+        }
 
         if let uid = session.inputDeviceUID, !uid.isEmpty,
            inputDevices.contains(where: { $0.uid == uid }) {

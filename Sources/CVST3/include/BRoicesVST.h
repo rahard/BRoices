@@ -96,6 +96,21 @@ void broices_engine_set_master_gain(broices_engine* engine, float gain);
 /** Sets output channel mode. enabled=1 → stereo (keep L/R separate), enabled=0 → mono (collapse to L). */
 void broices_engine_set_output_mode(broices_engine* engine, int enabled);
 
+/* Headphone monitoring ------------------------------------------- */
+
+/** Enables/disables monitoring of the processed output on an output device
+    (headphones). Can be called before or after start(). Returns 1 on success. */
+int broices_engine_set_monitor_enabled(broices_engine* engine, int enabled);
+int broices_engine_monitor_enabled(const broices_engine* engine);
+/** True while the monitor output unit is actually running. */
+int broices_engine_monitor_running(const broices_engine* engine);
+/** Selects the monitor output device by CoreAudio UID ("" = system default
+    output). Restarts the monitor unit when monitoring is active. */
+int broices_engine_set_monitor_device(broices_engine* engine, const char* uid);
+int broices_engine_monitor_device_uid(const broices_engine* engine, char* buffer, int cap);
+/** Last monitor error (empty when monitoring started cleanly). */
+const char* broices_engine_monitor_error(const broices_engine* engine);
+
 /** Queue a parameter change from the UI thread to the audio thread. */
 void broices_engine_set_param(broices_engine* engine, broices_plugin* plugin,
                               uint32_t id, double normalized);

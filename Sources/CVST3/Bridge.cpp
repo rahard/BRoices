@@ -266,6 +266,50 @@ void broices_engine_set_output_mode(broices_engine* engine, int enabled) {
     if (auto* e = asEngine(engine)) e->setOutputMode(enabled != 0);
 }
 
+int broices_engine_set_monitor_enabled(broices_engine* engine, int enabled) {
+    auto* e = asEngine(engine);
+    if (!e) return 0;
+    std::string error;
+    if (!e->setMonitorEnabled(enabled != 0, error)) {
+        setLastError(error);
+        return 0;
+    }
+    return 1;
+}
+
+int broices_engine_monitor_enabled(const broices_engine* engine) {
+    const auto* e = asEngine(engine);
+    return e && e->monitorEnabled() ? 1 : 0;
+}
+
+int broices_engine_monitor_running(const broices_engine* engine) {
+    const auto* e = asEngine(engine);
+    return e && e->monitorRunning() ? 1 : 0;
+}
+
+int broices_engine_set_monitor_device(broices_engine* engine, const char* uid) {
+    auto* e = asEngine(engine);
+    if (!e) return 0;
+    std::string error;
+    if (!e->setMonitorDevice(uid ? uid : "", error)) {
+        setLastError(error);
+        return 0;
+    }
+    return 1;
+}
+
+int broices_engine_monitor_device_uid(const broices_engine* engine, char* buffer, int cap) {
+    const auto* e = asEngine(engine);
+    if (!e || !buffer || cap <= 0) return 0;
+    copyString(e->monitorDeviceUid(), buffer, cap);
+    return 1;
+}
+
+const char* broices_engine_monitor_error(const broices_engine* engine) {
+    const auto* e = asEngine(engine);
+    return e ? e->monitorError().c_str() : "";
+}
+
 void broices_engine_set_param(broices_engine* engine, broices_plugin* plugin, uint32_t id, double normalized) {
     auto* e = asEngine(engine);
     auto* p = asPlugin(plugin);
